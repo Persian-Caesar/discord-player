@@ -3,6 +3,9 @@ name: Publish to npmjs.org & GitHub Packages
 on:
   push:
     branches: [ main ]
+    
+  workflow_dispatch:
+    
 
 jobs:
   publish:
