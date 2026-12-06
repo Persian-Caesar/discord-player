@@ -224,7 +224,7 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
                         title: res.playlist.name || "Untitled Playlist",
                         url: query,
                         trackCount: res.tracks.length,
-                        thumbnail: res.tracks[0]?.thumbnail,
+                        thumbnail: res.tracks[0]?.thumbnail || undefined,
                         source: plat as Source
                     }];
                 }
@@ -490,7 +490,7 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
     public async getQueue(): Promise<TrackMetadata[]> {
         const tracks: TrackMetadata[] = [];
         for (const track of this.player.queue) {
-            tracks.push(this.trackToMetadata(track));
+            tracks.push(this.trackToMetadata(track as Track));
         }
         return tracks;
     }
