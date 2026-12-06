@@ -1312,9 +1312,9 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
     }
 
     public isPlaying(): boolean {
-        if (this.useLavalink && this.manager)
-            (this.player as Player).playing;
-
+        if (this.useLavalink && this.manager) {
+            return !!(this.player as Player).playing;
+        }
         return this.playing;
     }
 
@@ -1330,12 +1330,13 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
         return this.shuffield;
     }
 
-    public isConnected(): boolean {
+    public isConnected(guildId?: string): boolean {
         if (this.useLavalink && this.manager) {
-            return (this.player as Player).node?.connected || false;
+            const p = this.player as Player;
+            return !!(p.node?.connected && (!guildId || p.guild === guildId));
         }
-
-        return (this.player as AudioPlayer).state.status !== AudioPlayerStatus.Idle;
+        // For non-Lavalink we consider connected if we have connectionData and player is not destroyed
+        return !!this.connectionData && (this.player as AudioPlayer).state.status !== AudioPlayerStatus.Idle;
     }
 }
 /**

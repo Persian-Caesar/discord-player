@@ -1,11 +1,19 @@
 {
   "name": "@persian-caesar/discord-player",
-  "version": "1.2.1",
-  "description": "Type definitions and helpers for a Discord music player (MusicPlayer) without external dependencies",
+  "version": "1.2.2",
+  "description": "A lightweight, type-safe music player for Discord bots built with TypeScript. Supports YouTube, SoundCloud, Spotify, Deezer with optional Lavalink via Erela.js and direct streaming fallback.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "README-fa.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "npm run clean && npm run build",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {
@@ -14,31 +22,21 @@
   },
   "keywords": [
     "discord",
-    "radio",
-    "playing music",
-    "media player",
     "music",
-    "typescript",
-    "voice",
     "player",
     "discord-player",
-    "Persian-Caesar",
-    "mr-sinre",
-    "Sobhan-SRZA",
-    "discord-player",
-    "soundcloud",
-    "spotify",
+    "lavalink",
     "youtube",
-    "@discordjs/opus",
-    "@discordjs/voice",
-    "@distube/ytdl-core",
-    "discordjs",
-    "distube",
+    "spotify",
+    "soundcloud",
+    "deezer",
+    "voice",
+    "typescript",
+    "discord.js",
+    "erela.js",
     "play-dl",
-    "libsodium-wrappers",
-    "ytdl-core",
-    "ytdl-core-discord",
-    "ytdl"
+    "Persian-Caesar",
+    "Sobhan-SRZA"
   ],
   "author": "Persian Caesar & Sobhan-SRZA",
   "license": "MIT",
@@ -47,7 +45,10 @@
   },
   "homepage": "https://github.com/Persian-Caesar/discord-player#readme",
   "engines": {
-    "node": ">=16"
+    "node": ">=18"
+  },
+  "peerDependencies": {
+    "discord.js": ">=14.0.0"
   },
   "dependencies": {
     "@discordjs/opus": "^0.10.0",
@@ -59,6 +60,11 @@
     "soundcloud-downloader": "^1.0.0"
   },
   "devDependencies": {
-    "@types/html-to-text": "^9.0.4"
+    "@types/html-to-text": "^9.0.4",
+    "@types/node": "^22.10.1",
+    "typescript": "^5.7.2"
+  },
+  "optionalDependencies": {
+    "ffmpeg-static": "^5.2.0"
   }
 }
