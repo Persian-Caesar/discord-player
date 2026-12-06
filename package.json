@@ -1,7 +1,7 @@
 {
   "name": "@persian-caesar/discord-player",
-  "version": "1.2.2",
-  "description": "A lightweight, type-safe music player for Discord bots built with TypeScript. Supports YouTube, SoundCloud, Spotify, Deezer with optional Lavalink via Erela.js and direct streaming fallback.",
+  "version": "2.0.0",
+  "description": "A unique, lightweight, type-safe Lavalink-powered media player for Discord bots. Built with TypeScript and Erela.js. Supports multi-platform music search and playback exclusively through Lavalink.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
@@ -26,6 +26,7 @@
     "player",
     "discord-player",
     "lavalink",
+    "media-player",
     "youtube",
     "spotify",
     "soundcloud",
@@ -34,7 +35,6 @@
     "typescript",
     "discord.js",
     "erela.js",
-    "play-dl",
     "Persian-Caesar",
     "Sobhan-SRZA"
   ],
@@ -54,17 +54,10 @@
     "@discordjs/opus": "^0.10.0",
     "@discordjs/voice": "^0.18.0",
     "erela.js": "^2.4.0",
-    "html-to-text": "^9.0.5",
-    "libsodium-wrappers": "^0.7.15",
-    "play-dl": "^1.9.7",
-    "soundcloud-downloader": "^1.0.0"
+    "libsodium-wrappers": "^0.7.15"
   },
   "devDependencies": {
-    "@types/html-to-text": "^9.0.4",
     "@types/node": "^22.10.1",
     "typescript": "^5.7.2"
-  },
-  "optionalDependencies": {
-    "ffmpeg-static": "^5.2.0"
   }
 }

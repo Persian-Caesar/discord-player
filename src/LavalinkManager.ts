@@ -9,17 +9,23 @@ import {
     ManagerOptions
 } from "erela.js";
 
+/**
+ * Creates and configures a Lavalink Manager instance bound to the Discord client.
+ * This is the core of the unique media player - all music platforms are handled
+ * exclusively through Lavalink nodes.
+ */
 export function LavalinkManager(client: Client, options: LavalinkManagerOptions): LavalinkManagerType {
-    if (!options.send)
+    if (!options.send) {
         options.send = (id, payload) => {
             const guild = client.guilds.cache.get(id);
             if (guild)
                 guild.shard.send(payload);
-        }
+        };
+    }
 
     const manager = new Manager(options as ManagerOptions);
 
-    client.once("ready", () => manager.init(client.user?.id))
+    client.once("ready", () => manager.init(client.user?.id));
     client.ws.on(GatewayDispatchEvents.VoiceServerUpdate, (data) => manager.updateVoiceState(data));
     client.ws.on(GatewayDispatchEvents.VoiceStateUpdate, (data) => manager.updateVoiceState(data));
 

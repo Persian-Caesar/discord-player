@@ -1,8 +1,4 @@
-import {
-    Manager,
-    ManagerOptions,
-    Payload
-} from "erela.js";
+import { Manager, ManagerOptions, Payload } from "erela.js";
 
 export enum MusicPlayerEvent {
     Start = "start",
@@ -45,7 +41,6 @@ export type TypedEmitter = {
     "finish": [FinishPayload];
     "disconnect": [void];
     "error": [Error];
-
 }
 
 export interface VoiceChannel {
@@ -82,27 +77,6 @@ export interface MusicPlayerOptions {
     autoLeaveOnEmptyQueue?: boolean;
     autoLeaveOnIdleMs?: number;
     logError?: boolean;
-    lavaLinkManager?: LavalinkManagerType,
-    token?: TokenOptions
-}
-
-export interface TokenOptions {
-    spotify?: {
-        client_id: string;
-        client_secret: string;
-        refresh_token?: string;
-        market?: string;
-    };
-
-    soundcloud?: {
-        client_id: string;
-    };
-
-    youtube?: {
-        cookie: string;
-    };
-
-    useragent?: string[];
 }
 
 export interface TextChannel {
@@ -142,6 +116,7 @@ export enum GatewayDispatchEvents {
     VoiceServerUpdate = "VOICE_SERVER_UPDATE",
     VoiceStateUpdate = "VOICE_STATE_UPDATE"
 }
+
 /**
  * @copyright
  * Code by Sobhan-SRZA (mr.sinre) | https://github.com/Sobhan-SRZA
