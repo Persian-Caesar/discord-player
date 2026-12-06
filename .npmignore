@@ -5,3 +5,7 @@ package-lock.json
 .github
 .gitignore
 tsconfig.json
+project_snapshot.txt
+*.md
+!README.md
+!README-fa.md
