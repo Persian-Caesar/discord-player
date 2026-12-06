@@ -18,23 +18,24 @@ import {
     SearchPlatform,
     TextChannel,
     PlaylistMetadata,
-    Source
+    Source,
+    LavalinkManagerType
 } from "./types";
-import playdl, {
+import {
     DeezerPlaylist,
     DeezerTrack,
     SpotifyPlaylist,
-    SpotifyTrack,
-    YouTubeVideo
+    SpotifyTrack
 } from "play-dl";
 import {
-    Manager,
-    Player
+    Player,
+    Track
 } from "erela.js";
 import { htmlToText } from "html-to-text";
 import { TrackInfo } from "soundcloud-downloader/src/info";
-import type { Stream } from "stream";
 import EventEmitter from "events";
+import Stream from "stream";
+import playdl from "play-dl";
 import scdl from "soundcloud-downloader";
 
 // Custom error class for detailed console output
@@ -58,7 +59,6 @@ const metadataCache = new Map<string, TrackMetadata[]>();
 
 export class MusicPlayer extends EventEmitter<TypedEmitter> {
     private previousQueueOrder: TrackMetadata[] = [];
-    public manager?: Manager;
     public player?: Player | AudioPlayer;
     private volume: number;
     private queue: TrackMetadata[] = [];
@@ -71,6 +71,7 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
     private idleTimer: NodeJS.Timeout | null = null;
     private shuffield = false;
     private useLavalink: boolean;
+    private manager?: LavalinkManagerType;
     private radioMode = false;
     private radioUrls: string[] = [];
 
@@ -87,25 +88,28 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
     constructor(
         public channel: VoiceChannel,
         public textChannel: TextChannel,
-        lavaLinkManager?: Manager,
         private options: MusicPlayerOptions = {}
     ) {
         super();
 
-        this.useLavalink = !!lavaLinkManager;
-        this.manager = lavaLinkManager;
-        this.volume = Math.min(Math.max((options.initialVolume ?? 100), 0), 200);
-        this.autoLeaveOnEmptyQueue = options.autoLeaveOnEmptyQueue ?? true;
-        this.autoLeaveOnIdleMs = options.autoLeaveOnIdleMs ?? 5 * 60_000;
+        this.useLavalink = !!this.options.lavaLinkManager;
+        this.manager = this.options.lavaLinkManager;
+        this.volume = Math.min(Math.max((this.options.initialVolume ?? 100), 0), 200);
+        this.autoLeaveOnEmptyQueue = this.options.autoLeaveOnEmptyQueue ?? true;
+        this.autoLeaveOnIdleMs = this.options.autoLeaveOnIdleMs ?? 5 * 60_000;
 
         this.connectionData = {
-            channelId: channel.id,
-            guildId: channel.guild.id,
-            adapterCreator: channel.guild.voiceAdapterCreator,
+            channelId: this.channel.id,
+            guildId: this.channel.guild.id,
+            adapterCreator: this.channel.guild.voiceAdapterCreator,
             selfDeaf: true,
             selfMute: false,
             debug: false
         };
+
+        if (this.options.token) {
+            void playdl.setToken(this.options.token as any);
+        }
 
         if (this.useLavalink && this.manager) {
             this.player = this.manager.create({
@@ -169,10 +173,6 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
             });
             this.player.on(AudioPlayerStatus.Idle, () => this.onIdle());
             this.player.on(AudioPlayerStatus.Playing, () => this.clearIdleTimer());
-
-            if (options.youtubeCookie) {
-                void playdl.setToken({ youtube: { cookie: options.youtubeCookie } });
-            }
         }
     }
 
@@ -434,28 +434,20 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
 
     private async loadPlaylist(url: string): Promise<TrackMetadata[]> {
         try {
-            if (this.useLavalink && this.manager) {
-                const res = await (this.player as Player).search(url);
-                if (res.loadType === "PLAYLIST_LOADED") {
-                    return res.tracks.map(t => ({
-                        title: t.title || "Untitled Track",
-                        author: t.author,
-                        duration: t.isStream ? undefined : Math.floor(t.duration / 1000),
-                        thumbnail: t.thumbnail || undefined,
-                        source: this.detectSource(t.uri),
-                        url: t.uri
-                    })) as TrackMetadata[];
-                }
-
-                else {
-                    // Fallback if Lavalink fails for the platform
-                    return this.loadPlaylistFallback(url);
-                }
+            if (
+                playdl.yt_validate(url) === "playlist" ||
+                playdl.sp_validate(url) === "playlist" ||
+                (await playdl.dz_validate(url)) === "playlist" ||
+                (url.includes("soundcloud.com") && url.includes("/sets/"))
+            ) {
+                return await this.loadPlaylistFallback(url);
             }
 
-            else {
-                return this.loadPlaylistFallback(url);
-            }
+            // if it's not a URL but a search term
+            const results = await this.searchPlaylists(url);
+            if (results.length === 0) return [];
+
+            return await this.loadPlaylistFallback(results[0].url);
         }
 
         catch (e) {
@@ -615,7 +607,13 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
 
         if (this.useLavalink && this.manager) {
             try {
-                const searchQuery = `${platform === "youtube" ? "ytsearch" : platform === "soundcloud" ? "scsearch" : platform}:${query}`;
+                const searchQuery = `${platform === "youtube"
+                    ? "ytsearch"
+                    : platform === "soundcloud"
+                        ? "scsearch"
+                        : platform
+                    }:${query}`;
+
                 const res = await retry(() => (this.player as Player).search(searchQuery));
                 if (res.loadType === "LOAD_FAILED" || res.loadType === "NO_MATCHES") {
                     return [];
@@ -626,10 +624,11 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
                     const metadata = await this.extractMetadata(track.uri);
                     tracks.push(metadata);
                     metadataCache.set(track.uri, [metadata]);
-
                 }
+
                 return tracks;
             }
+
             catch (err) {
                 console.error(new MusicPlayerError(`Lavalink search error on ${platform}: ${err}`, "SearchError").toString());
                 return [];
@@ -889,26 +888,140 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
 
         if (this.useLavalink && this.manager) {
             try {
-                const res = await (this.player as Player).search(isPlaylist ? input as string : tracks[0].url);
-                if (res.loadType === "PLAYLIST_LOADED") {
-                    res.tracks.forEach(t => {
-                        (this.player as Player).queue.add(t);
-                        syncQueue({
-                            title: t.title || "Untitled Track",
-                            author: t.author,
-                            duration: t.isStream ? undefined : Math.floor(t.duration / 1000),
-                            thumbnail: t.thumbnail || undefined,
-                            source: this.detectSource(t.uri) as Source,
-                            url: t.uri
-                        });
-                    });
-                    this.emit(MusicPlayerEvent.QueueAdd, { metadatas: tracks, queue: await this.getQueue() });
+                let res;
+
+                if (isPlaylist) {
+                    // handle playlists by platform
+                    if (playdl.sp_validate(tracks[0].url) === "playlist") {
+                        const info = await playdl.spotify(tracks[0].url) as SpotifyPlaylist;
+                        const all = await info.all_tracks();
+
+                        const playlistTracks: TrackMetadata[] = [];
+
+                        for (const t of all) {
+                            const result = await (this.player as Player).search(`${t.name} ${t.artists[0]?.name || ""}`);
+                            if (result.tracks.length > 0) {
+                                (this.player as Player).queue.add(result.tracks[0]);
+                                const meta: TrackMetadata = {
+                                    title: t.name,
+                                    author: t.artists[0]?.name,
+                                    duration: t.durationInSec,
+                                    thumbnail: t.thumbnail?.url,
+                                    source: "spotify",
+                                    url: t.url
+                                };
+                                syncQueue(meta);
+                                playlistTracks.push(meta);
+                            }
+                        }
+
+                        const queue = await this.getQueue();
+                        this.emit(MusicPlayerEvent.QueueAdd, { metadatas: playlistTracks, queue });
+
+                        return;
+                    }
+
+                    else if (tracks[0].url.includes("soundcloud.com") && tracks[0].url.includes("/sets/")) {
+                        const info = await scdl.getSetInfo(tracks[0].url);
+
+                        const playlistTracks: TrackMetadata[] = [];
+
+                        for (const t of info.tracks) {
+                            const result = await (this.player as Player).search(`${t.title} ${t.user?.username || ""}`);
+                            if (result.tracks.length > 0) {
+                                (this.player as Player).queue.add(result.tracks[0]);
+                                const meta = {
+                                    title: t.title,
+                                    author: t.user?.username,
+                                    duration: Math.floor(t.duration! / 1000),
+                                    thumbnail: t.artwork_url || t.user?.avatar_url,
+                                    source: "soundcloud",
+                                    url: t.permalink_url!
+                                } as TrackMetadata;
+                                syncQueue(meta);
+                                playlistTracks.push(meta);
+                            }
+                        }
+
+                        const queue = await this.getQueue();
+                        this.emit(MusicPlayerEvent.QueueAdd, { metadatas: playlistTracks, queue });
+
+                        return;
+                    }
+
+                    else if (await playdl.dz_validate(tracks[0].url) === "playlist") {
+                        const info = await playdl.deezer(tracks[0].url) as DeezerPlaylist;
+                        const all = await info.all_tracks();
+
+                        const playlistTracks: TrackMetadata[] = [];
+
+                        for (const t of all) {
+                            const result = await (this.player as Player).search(`${t.title} ${t.artist?.name || ""}`);
+                            if (result.tracks.length > 0) {
+                                (this.player as Player).queue.add(result.tracks[0]);
+                                const meta = {
+                                    title: t.title,
+                                    author: t.artist?.name,
+                                    duration: t.durationInSec,
+                                    thumbnail: t.album.cover?.medium || t.artist?.picture?.medium,
+                                    source: "deezer",
+                                    url: t.url
+                                } as TrackMetadata;
+                                syncQueue(meta);
+                                playlistTracks.push(meta);
+                            }
+                        }
+
+                        const queue = await this.getQueue();
+                        this.emit(MusicPlayerEvent.QueueAdd, { metadatas: playlistTracks, queue });
+
+                        return;
+                    }
+
+                    else {
+                        res = await (this.player as Player).search(tracks[0].url);
+                    }
                 }
 
-                else if (res.loadType === "TRACK_LOADED" || res.loadType === "SEARCH_RESULT") {
+                else {
+                    res = await (this.player as Player).search(input as string);
+                }
+
+
+                if (Array.isArray(res)) {
+                    const playlistTracks: TrackMetadata[] = [];
+
+                    res.forEach(t => {
+                        const track = {
+                            duration: t.durationInSec,
+                            title: t.title,
+                            thumbnail: t.thumbnails[0].url,
+                            author: t.channel?.name,
+                            uri: t.url
+                        } as Track;
+
+                        (this.player as Player).queue.add(track);
+                        const meta = {
+                            title: t.title || "Untitled Track",
+                            author: t.channel?.name,
+                            duration: Math.floor(t.durationInSec / 1000),
+                            thumbnail: t.thumbnails[0].url,
+                            source: this.detectSource(t.url) as Source,
+                            url: t.url
+                        } as TrackMetadata;
+                        syncQueue(meta);
+                        playlistTracks.push(meta);
+                    });
+
+                    const queue = await this.getQueue();
+                    this.emit(MusicPlayerEvent.QueueAdd, { metadatas: playlistTracks, queue });
+                }
+
+                else if (res?.loadType === "TRACK_LOADED" || res?.loadType === "SEARCH_RESULT") {
                     (this.player as Player).queue.add(res.tracks[0]);
                     syncQueue(tracks[0]);
-                    this.emit(MusicPlayerEvent.QueueAdd, { metadata: tracks[0], queue: await this.getQueue() });
+                    const queue = await this.getQueue();
+                    this.emit(MusicPlayerEvent.QueueAdd, { metadata: tracks[0], queue });
                 }
 
                 else {
@@ -939,20 +1052,25 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
             }
         }
 
+        // inside play() - Non-Lavalink section
         else {
-            // Non-Lavalink: Add all tracks to queue and emit single event
+            // Add all tracks to queue
             for (const track of tracks) {
                 syncQueue(track);
             }
 
-            this.emit(MusicPlayerEvent.QueueAdd, isPlaylist ? { metadatas: tracks, queue: this.queue } : { metadata: tracks[0], queue: this.queue });
+            const queue = await this.getQueue();
+            this.emit(MusicPlayerEvent.QueueAdd, isPlaylist
+                ? { metadatas: tracks, queue }
+                : { metadata: tracks[0], queue });
 
-            // Play the first track
-            if (this.queue.length > 0) {
-                const firstTrack = this.queue[0]; // Don't shift yet, let onIdle handle it
+            // If nothing is playing, start with the first track
+            if (!this.playing && this.queue.length > 0) {
+                const firstTrack = this.queue.shift()!;
                 await this.playFallback(firstTrack, true);
             }
         }
+
 
         // Update history and start playback if not already playing
         tracks.forEach(track => this.history.push(track));
@@ -974,16 +1092,16 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
             const err = new MusicPlayerError(`Failed to create stream for ${track.url}`, "StreamError");
             console.error(err.toString());
             this.emit(MusicPlayerEvent.Error, err);
-
             return;
         }
 
         const resource = createAudioResource(stream, { inlineVolume: true });
         resource.volume?.setVolume(this.volume / 100);
         (this.player as AudioPlayer).play(resource);
-        this.queue.push(track);
+
         if (!silent) {
-            this.emit(MusicPlayerEvent.QueueAdd, { metadata: track, queue: this.queue });
+            const queue = await this.getQueue();
+            this.emit(MusicPlayerEvent.QueueAdd, { metadata: track, queue });
         }
     }
 
@@ -1034,7 +1152,8 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
             return;
         }
 
-        this.emit(MusicPlayerEvent.Finish, { queue: this.queue, history: this.history.map(h => h.url) });
+        const queue = await this.getQueue();
+        this.emit(MusicPlayerEvent.Finish, { queue, history: this.history.map(h => h.url) });
         if (this.autoLeaveOnEmptyQueue) {
             this.emit(MusicPlayerEvent.Disconnect);
             this.disconnect();
@@ -1073,7 +1192,8 @@ export class MusicPlayer extends EventEmitter<TypedEmitter> {
         };
 
         if (playdl.yt_validate(url) === "video") {
-            return await retry(() => playdl.stream(url, { quality: 2 }).then(s => s.stream));
+            const yt = await playdl.stream(url, { quality: 2 });
+            return yt.stream;
         }
 
         if (playdl.sp_validate(url) === "track") {
