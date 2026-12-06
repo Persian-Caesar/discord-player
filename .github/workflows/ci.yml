@@ -2,15 +2,14 @@ name: Publish to npmjs.org & GitHub Packages
 
 on:
   release:
-    types: [published]
-    
+    types: released
+
   workflow_dispatch:
-    
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    
+
     permissions:
       contents: read
       packages: write
@@ -42,7 +41,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          registry-url: 'https://registry.npmjs.org/'
+          registry-url: "https://registry.npmjs.org/"
 
       - name: Publish to npmjs.org
         run: npm publish --access public
@@ -51,15 +50,34 @@ jobs:
 
         continue-on-error: true
 
-      - name: Setup Node.js for GitHub Packages
+      # ==================================================
+      # Prepare package for GitHub Packages
+      # ==================================================
+
+      - name: Save original package name
+        run: |
+          jq -r '.name' package.json > original_name.txt
+
+      - name: Change package name for GitHub Packages
+        run: |
+          jq '.name = "@persian-caesar/rubika.js"' package.json > temp_package.json
+          mv temp_package.json package.json
+
+      # ==================================================
+      # Publish to GitHub Packages
+      # ==================================================
+
+      - name: Setup GitHub Packages registry
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-          registry-url: 'https://npm.pkg.github.com/'
+          node-version: "22"
+          registry-url: "https://npm.pkg.github.com/"
+          scope: "@persian-caesar"
+          package-manager-cache: false
 
       - name: Publish to GitHub Packages
         run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
-          
+
         continue-on-error: true
