@@ -5,3 +5,4 @@ package-lock.json
 project_snapshot.txt
 *.log
 .DS_Store
+/test
